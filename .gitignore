@@ -1,0 +1,35 @@
+.env
+.env.*
+!.env.example
+
+# Frontend
+**/node_modules/
+**/.next/
+**/.nuxt/
+**/.svelte-kit/
+**/.vite/
+**/.parcel-cache/
+**/dist/
+**/build/
+**/coverage/
+**/.turbo/
+
+# Backend
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.venv/
+**/venv/
+**/env/
+**/target/
+**/out/
+**/bin/
+**/obj/
+**/*.class
+**/*.jar
+**/*.war
+
+# Logs and temp files
+**/*.log
+**/*.tmp
+**/*.temp
