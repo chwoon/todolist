@@ -1,0 +1,502 @@
+openapi: 3.0.0
+info:
+  title: TodoList API
+  version: 1.0.0
+  description: REST API for the TodoList app with local JWT authentication and Supabase PostgreSQL storage.
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+  - url: https://api.example.com
+    description: Production server
+tags:
+  - name: Auth
+    description: Signup and login endpoints
+  - name: Todos
+    description: Authenticated todo management endpoints
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    User:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 7f2fd0f5-9a2f-45b2-9c3f-31f3a8c49d2d
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-06-22T09:00:00Z"
+      required:
+        - id
+        - email
+        - created_at
+    Todo:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 9b4de9a4-3d26-4f7c-8f5a-8c3cb0aa5d92
+        user_id:
+          type: string
+          format: uuid
+          example: 7f2fd0f5-9a2f-45b2-9c3f-31f3a8c49d2d
+        title:
+          type: string
+          maxLength: 255
+          example: Write API spec
+        is_completed:
+          type: boolean
+          example: false
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-06-22T09:00:00Z"
+      required:
+        - id
+        - user_id
+        - title
+        - is_completed
+        - completed_at
+        - created_at
+    SignupRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          minLength: 8
+          example: Password123!
+      required:
+        - email
+        - password
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          minLength: 1
+          example: Password123!
+      required:
+        - email
+        - password
+    CreateTodoRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: Write API spec
+      required:
+        - title
+    CompleteTodoRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        is_completed:
+          type: boolean
+          enum:
+            - true
+          example: true
+      required:
+        - is_completed
+    AuthResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        access_token:
+          type: string
+          description: JWT access token used in the Authorization header.
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example.signature
+      required:
+        - user
+        - access_token
+    TodoResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        todo:
+          $ref: '#/components/schemas/Todo'
+      required:
+        - todo
+    TodoListResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        todos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Todo'
+      required:
+        - todos
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: Email and password are required.
+          required:
+            - code
+            - message
+      required:
+        - error
+paths:
+  /auth/signup:
+    post:
+      tags:
+        - Auth
+      summary: Create a new user account
+      description: Registers a user with email and password, then returns an access token for immediate use.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+            examples:
+              default:
+                value:
+                  email: user@example.com
+                  password: Password123!
+      responses:
+        '201':
+          description: User created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+              examples:
+                success:
+                  value:
+                    user:
+                      id: 7f2fd0f5-9a2f-45b2-9c3f-31f3a8c49d2d
+                      email: user@example.com
+                      created_at: "2026-06-22T09:00:00Z"
+                    access_token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example.signature
+        '400':
+          description: Invalid request payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Email and password are required.
+        '409':
+          description: Email already exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                duplicate_email:
+                  value:
+                    error:
+                      code: EMAIL_ALREADY_EXISTS
+                      message: An account with this email already exists.
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Log in to an existing account
+      description: Authenticates a user with email and password, then returns a JWT access token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              default:
+                value:
+                  email: user@example.com
+                  password: Password123!
+      responses:
+        '200':
+          description: Login successful.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+              examples:
+                success:
+                  value:
+                    user:
+                      id: 7f2fd0f5-9a2f-45b2-9c3f-31f3a8c49d2d
+                      email: user@example.com
+                      created_at: "2026-06-22T09:00:00Z"
+                    access_token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example.signature
+        '400':
+          description: Invalid request payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Email and password are required.
+        '401':
+          description: Invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalid_credentials:
+                  value:
+                    error:
+                      code: AUTH_INVALID_CREDENTIALS
+                      message: Invalid email or password.
+  /todos:
+    get:
+      tags:
+        - Todos
+      summary: List all todos for the authenticated user
+      description: Returns every todo owned by the current JWT-authenticated user.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Todo list retrieved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoListResponse'
+              examples:
+                success:
+                  value:
+                    todos:
+                      - id: 9b4de9a4-3d26-4f7c-8f5a-8c3cb0aa5d92
+                        user_id: 7f2fd0f5-9a2f-45b2-9c3f-31f3a8c49d2d
+                        title: Write API spec
+                        is_completed: false
+                        completed_at: null
+                        created_at: "2026-06-22T09:00:00Z"
+        '401':
+          description: Missing or invalid access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Missing or invalid access token.
+    post:
+      tags:
+        - Todos
+      summary: Add a todo
+      description: Creates a new todo owned by the authenticated user.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTodoRequest'
+            examples:
+              default:
+                value:
+                  title: Write API spec
+      responses:
+        '201':
+          description: Todo created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoResponse'
+              examples:
+                success:
+                  value:
+                    todo:
+                      id: 9b4de9a4-3d26-4f7c-8f5a-8c3cb0aa5d92
+                      user_id: 7f2fd0f5-9a2f-45b2-9c3f-31f3a8c49d2d
+                      title: Write API spec
+                      is_completed: false
+                      completed_at: null
+                      created_at: "2026-06-22T09:00:00Z"
+        '400':
+          description: Invalid request payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Title is required.
+        '401':
+          description: Missing or invalid access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Missing or invalid access token.
+  /todos/{todoId}:
+    parameters:
+      - name: todoId
+        in: path
+        required: true
+        description: Todo identifier.
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags:
+        - Todos
+      summary: Complete a todo
+      description: Marks a todo as completed for the authenticated user.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteTodoRequest'
+            examples:
+              default:
+                value:
+                  is_completed: true
+      responses:
+        '200':
+          description: Todo completed successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoResponse'
+              examples:
+                success:
+                  value:
+                    todo:
+                      id: 9b4de9a4-3d26-4f7c-8f5a-8c3cb0aa5d92
+                      user_id: 7f2fd0f5-9a2f-45b2-9c3f-31f3a8c49d2d
+                      title: Write API spec
+                      is_completed: true
+                      completed_at: "2026-06-22T10:00:00Z"
+                      created_at: "2026-06-22T09:00:00Z"
+        '400':
+          description: Invalid request payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: is_completed must be true.
+        '401':
+          description: Missing or invalid access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Missing or invalid access token.
+        '404':
+          description: Todo not found or not owned by the current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: TODO_NOT_FOUND
+                      message: Todo not found.
+    delete:
+      tags:
+        - Todos
+      summary: Delete a todo
+      description: Deletes a todo owned by the authenticated user.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Todo deleted successfully.
+        '401':
+          description: Missing or invalid access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Missing or invalid access token.
+        '404':
+          description: Todo not found or not owned by the current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                not_found:
+                  value:
+                    error:
+                      code: TODO_NOT_FOUND
+                      message: Todo not found.
